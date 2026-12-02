@@ -1,0 +1,22 @@
+//search find mate in one and the SAN is right
+
+const s= Element.parseFEN('r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4');
+const r= Element.search(s,1000);
+assert.strictEqual(Element.san(s,r.moves[0].m), 'Qxf7#');
+assert.ok(r.moves[0].v>E.MATE -100);
+
+//search grabs a free queen 
+const q= E.parseFEN('4K3/8/8/3q4/8/8/8/3RK3 w-- 0 1');
+assert.strictEqual(E.san(q,E.search(q,500).moves[0].m), 'Rxd5');
+
+//finds a forced mate in 3
+const m3 = E.parseFEN('r1b1kb1r/pppp1ppp/5q2/4n3/3KP3/2N3PN/PPP4P/R1BQ1B1R b kq - 0 1');
+assert.ok(E.search(m3, 1000).moves[0].v >E.MATE-100, 'mate in 3 not found');
+const m2= E.parseFEN('r5k1/5ppp/8/8/8/8/3R1PPP/3R2K1 w - - 0 1');
+assert.strictEqual(E.san(m2,E.search(m2,1000).moves[0].m), 'Rd8+');
+
+let kq = E.parseFEN('8/8//8/4/4k3/8/8/8/4K2Q - - 0 1');
+assert.ok((E.status(kq) || '').startsWith('Checkmate'), 'K+Q vs K not converted');
+
+const start = E.parseFEN(E.START), t = Date.now(), res = E.search(start, 1000);
+console.log(`ok · start position depth ${res.depth} in ${Date.now() - t}ms, best ${E.san(start, res.moves[0].m)}`)
