@@ -110,8 +110,30 @@ const PST = {
             -50,-30,-30,-30,-30,-30,-30,-50
         ]
 };
+// Validates the board, turns into a 64 element array
+function parseFEN(fen) {
+    const [pos, turn, castle, ep, half, full] = fen.trim().split(/\s+/);
+    const b = [];
+    for (const ch of pos.replace(/\//g, '')) /\d/.test(ch) ? b.push(...Array(+ch).fill(null)) : b.push(ch);
+    if (b.length !== 64) throw new Error('Invalid FEN: ' + fen);
+    const epSq = ep && ep !== '-' ? (8 - +ep[1]) * 8 + 'abcdefgh'.indexOf(ep[0]) : -1;
+    return {b, turn: turn || 'w', castle: castle === '-' || !castle ? '' : castle, ep: epSq, half : +half || 0, full: +full || 1};
+}
 
-
+//Position key for history lookup
+function posKey(s) {
+    let out = '';
+    for (let r = 0; r < 8; r++) {
+        let e = 0;
+        for (let f = 0; f < 8; f++) {
+            const p = s.b[r * 8 + f];
+            if (!p) e++; else
+            if (e) { out += e; e = 0; }
+            out += p;
+        }
+    }
+      return `${out} ${s.turn} ${s.castle || '-'} ${s.ep < 0 ? '-' : sqName(s.ep)}`;
+}
 
 // calc distance between two squares
 const dist = (a,b) => Math.abs((a>>3) - (b>>3)) + Math.abs((a&7) - (b&7));
