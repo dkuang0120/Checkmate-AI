@@ -134,7 +134,127 @@ function posKey(s) {
     }
       return `${out} ${s.turn} ${s.castle || '-'} ${s.ep < 0 ? '-' : sqName(s.ep)}`;
 }
+//Checks if a square is attacked by the opponent
+function attacked(b, sq, c) {
+    const r = sq >> 3, f = sq & 7, w = by === 'w';
+    const pr = w ? r + 1 : r - 1, P = w ? 'P' : 'p';
+    for (const df of [-1, 1]) if (on(pr, f + df) && b[pr * 8 + f + df] === P) return true;
+    const c = x => w ? w.toUpperCase() : x;
+    for (const [dr, df] of N) if (on(r + dr, f + df) && b[(r + dr) * 8 + f + df] === c('n')) return true;
+    for (const [dr, df] of K) if (on(r + dr, f + df) && b[(r + dr) * 8 + f + df] === c('k')) return true;
+    for (const [dirs, a]  of [[B, c('b')], [R, c('r')]]) for (const [dr, df] of dirs) {
+        let rr = r + dr, ff = f + df;
+        while (on(rr,ff)) { const p = b[rr * 8 + ff]; if (p) { if (p === a || p === c('q')) return true; break; } rr += dr; ff += df; }
+    }
+    return false;
+}
+//Generate all legal moves for the current position
+function pseudo(s) {
+  const { b, turn } = s, ms = [];
+  for (let sq = 0; sq < 64; sq++) {
+    const p = b[sq];
+    if (!p || color(p) !== turn) continue;
+    const r = sq >> 3, f = sq & 7, t = p.toLowerCase();
+    const add = (to, flag) => ms.push({ from: sq, to, piece: p, captured: flag === 'ep' ? (turn === 'w' ? 'p' : 'P') : b[to], flag });
+    if (t === 'p') {
+      const dir = turn === 'w' ? -1 : 1, start = turn === 'w' ? 6 : 1, last = turn === 'w' ? 0 : 7;
+      const push = to => (to >> 3) === last
+        ? [...'qrbn'].forEach(x => ms.push({ from: sq, to, piece: p, captured: b[to], promo: turn === 'w' ? x.toUpperCase() : x }))
+        : add(to);
+      if (!b[(r + dir) * 8 + f]) {
+        push((r + dir) * 8 + f);
+        if (r === start && !b[(r + 2 * dir) * 8 + f]) add((r + 2 * dir) * 8 + f, 'double');
+      }
+      for (const df of [-1, 1]) {
+        if (!on(r + dir, f + df)) continue;
+        const to = (r + dir) * 8 + f + df;
+        if (b[to] && color(b[to]) !== turn) push(to);
+        else if (to === s.ep) add(to, 'ep');
+      }
+    } else if (t === 'n' || t === 'k') {
+      for (const [dr, df] of t === 'n' ? N : K) {
+        if (!on(r + dr, f + df)) continue;
+        const to = (r + dr) * 8 + f + df;
+        if (color(b[to]) !== turn) add(to);
+      }
+      if (t === 'k') {
+        const [k, q, home, rook, o] = turn === 'w' ? ['K', 'Q', 60, 'R', 'b'] : ['k', 'q', 4, 'r', 'w'];
+        if (sq === home && !attacked(b, home, o)) {
+          if (s.castle.includes(k) && !b[home + 1] && !b[home + 2] && b[home + 3] === rook &&
+              !attacked(b, home + 1, o) && !attacked(b, home + 2, o)) add(home + 2, 'castle');
+          if (s.castle.includes(q) && !b[home - 1] && !b[home - 2] && !b[home - 3] && b[home - 4] === rook &&
+              !attacked(b, home - 1, o) && !attacked(b, home - 2, o)) add(home - 2, 'castle');
+        }
+      }
+    } else {
+      for (const [dr, df] of t === 'b' ? B : t === 'r' ? R : K) {
+        let rr = r + dr, ff = f + df;
+        while (on(rr, ff)) {
+          const to = rr * 8 + ff;
+          if (b[to]) { if (color(b[to]) !== turn) add(to); break; }
+          add(to); rr += dr; ff += df;
+        }
+      }
+    }
+  }
+  return ms;
+}
+//Determine position after castling, remove castling right after castling
+const ROOK_CASTLE = { 62: [63, 61], 58: [56, 59], 6: [7, 5], 2: [0, 3] };
+const CASTLE_LOSS = [[60, 'KQ'], [63, 'K'], [56, 'Q'], [4, 'kq'], [7, 'k'], [0, 'q']];
 
+//plays the move and updates the position
+function make(s, m) {
+  const b = s.b.slice(), w = s.turn === 'w';
+  b[m.to] = m.promo || m.piece; b[m.from] = null;
+  if (m.flag === 'ep') b[m.to + (w ? 8 : -8)] = null;
+  if (m.flag === 'castle') { const [rf, rt] = ROOK_CASTLE[m.to]; b[rt] = b[rf]; b[rf] = null; }
+  let castle = s.castle;
+  for (const [sq, lost] of CASTLE_LOSS) if (m.from === sq || m.to === sq) castle = castle.replace(new RegExp(`[${lost}]`, 'g'), '');
+  return {
+    b, turn: w ? 'b' : 'w', castle,
+    ep: m.flag === 'double' ? (m.from + m.to) / 2 : -1,
+    half: m.piece.toLowerCase() === 'p' || m.captured ? 0 : s.half + 1,
+    full: s.full + (w ? 0 : 1),
+  };
+}
+//Determines if move is legal
+function legal(s) {
+  const out = [];
+  for (const m of pseudo(s)) {
+    const n = make(s, m);
+    if (!attacked(n.b, kingSq(n.b, s.turn), n.turn)) { m.next = n; out.push(m); }
+  }
+  return out;
+}
+
+const inCheck = s => attacked(s.b, kingSq(s.b, s.turn), opp(s.turn));
+
+function status(s) {
+  if (!legal(s).length) return inCheck(s) ? `Checkmate. ${s.turn === 'w' ? 'Black' : 'White'} wins.` : 'Stalemate. Draw.';
+  if (s.half >= 100) return 'Draw by the 50-move rule.';
+  return null;
+}
+
+function san(s, m) {
+  const t = m.piece.toLowerCase(), F = 'abcdefgh';
+  let out;
+  if (m.flag === 'castle') out = (m.to & 7) === 6 ? 'O-O' : 'O-O-O';
+  else if (t === 'p') out = (m.captured ? F[m.from & 7] + 'x' : '') + sqName(m.to) + (m.promo ? '=' + m.promo.toUpperCase() : '');
+  else {
+    const rivals = legal(s).filter(o => o.piece === m.piece && o.to === m.to && o.from !== m.from);
+    let dis = '';
+    if (rivals.length) {
+      if (!rivals.some(o => (o.from & 7) === (m.from & 7))) dis = F[m.from & 7];
+      else if (!rivals.some(o => (o.from >> 3) === (m.from >> 3))) dis = String(8 - (m.from >> 3));
+      else dis = sqName(m.from);
+    }
+    out = t.toUpperCase() + dis + (m.captured ? 'x' : '') + sqName(m.to);
+  }
+  const n = make(s, m);
+  if (inCheck(n)) out += legal(n).length ? '+' : '#';
+  return out;
+}
 // calc distance between two squares
 const dist = (a,b) => Math.abs((a>>3) - (b>>3)) + Math.abs((a&7) - (b&7));
 const centerDist =sq => Math.max(3-(sq>>3), sq>>3) + Math.max(3-(sq & 7), (sq & 7)-4);
