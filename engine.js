@@ -10,7 +10,7 @@ const color = p => p ? (p === p.toUpperCase() ? 'w' : 'b') : null;
 const opp = c => c === 'w' ? 'b' : 'w';
 const on = (r,f) => r >= 0 && r < 8 && f >= 0 && f < 8;
 const sqName = sq => 'abcdefgh'[sq & 7] + (8 - (sq >> 3));
-const kingSq = (b,c) => B.indexOf(c === 'w' ? 'K' : 'k');
+const kingSq = (b,c) => b.indexOf(c === 'w' ? 'K' : 'k');
 
 
 
@@ -25,8 +25,8 @@ const PST = {
             -10,0,0,0,0,0,0,-10,
             -10,0,5,10,10,5,0,-10,
             -10,5,5,10,10,5,5,-10,
-            -10,0,10,10,10,10,10,-10,
             -10,0,10,10,10,10,0,-10,
+            -10,10,10,10,10,10,10,-10,
             -10,5,0,0,0,0,5,-10,
             -20,-10,-10,-10,-10,-10,-10,-20   
         ],
@@ -86,7 +86,7 @@ const PST = {
             -30,-40,-40,-50,-50,-40,-40,-30,
             -30,-40,-40,-50,-50,-40,-40,-30,
             -30,-40,-40,-50,-50,-40,-40,-30,
-            -20,-30,-30,-40,-40,-30,-30,-20,
+            -30,-40,-40,-50,-50,-40,-40,-30,
             -20,-30,-30,-40,-40,-30,-30,-20,
             -10,-20,-20,-20,-20,-20,-20,-10,
             20,20,0,0,0,0,20,20,
@@ -127,19 +127,20 @@ function posKey(s) {
         let e = 0;
         for (let f = 0; f < 8; f++) {
             const p = s.b[r * 8 + f];
-            if (!p) e++; else
-            if (e) { out += e; e = 0; }
-            out += p;
+            if (!p) e++;
+            else { if (e) out += e; e = 0; out += p; }
         }
+        if (e) out += e;
+        if (r < 7) out += '/';
     }
       return `${out} ${s.turn} ${s.castle || '-'} ${s.ep < 0 ? '-' : sqName(s.ep)}`;
 }
 //Checks if a square is attacked by the opponent
-function attacked(b, sq, c) {
+function attacked(b, sq, by) {
     const r = sq >> 3, f = sq & 7, w = by === 'w';
     const pr = w ? r + 1 : r - 1, P = w ? 'P' : 'p';
     for (const df of [-1, 1]) if (on(pr, f + df) && b[pr * 8 + f + df] === P) return true;
-    const c = x => w ? w.toUpperCase() : x;
+    const c = x => w ? x.toUpperCase() : x;
     for (const [dr, df] of N) if (on(r + dr, f + df) && b[(r + dr) * 8 + f + df] === c('n')) return true;
     for (const [dr, df] of K) if (on(r + dr, f + df) && b[(r + dr) * 8 + f + df] === c('k')) return true;
     for (const [dirs, a]  of [[B, c('b')], [R, c('r')]]) for (const [dr, df] of dirs) {
@@ -257,7 +258,7 @@ function san(s, m) {
 }
 // calc distance between two squares
 const dist = (a,b) => Math.abs((a>>3) - (b>>3)) + Math.abs((a&7) - (b&7));
-const centerDist =sq => Math.max(3-(sq>>3), sq>>3) + Math.max(3-(sq & 7), (sq & 7)-4);
+const centerDist =sq => Math.max(3-(sq>>3), (sq>>3)-4) + Math.max(3-(sq & 7), (sq & 7)-4);
 
 //static evaluation tables for each piece 
 //shows which side is ahead
@@ -276,7 +277,7 @@ function evaluate(s){
         if(! 'pP'.includes(p)) npm+=v;
 }
 // if there is less than 2.6k material points it is considred eg 
-const endgame = npm < 2600;
+const endgame = npm <= 2600;
 for(let i=0; i<64; i++){
     const p =b[i];
     if(!p) continue;
@@ -333,7 +334,7 @@ function search(s,ms=1000, maxDepth =30){
         let best = {v: -Infinity, pv: []};
         for(const m of moves){
             const r = nm(m.next, d-1, -bt, -a, ply+1), v = -r.v;
-            if(v>best.v){best= {v, pv: [m, ...r.pv]}; if(v>a) a=v; if (a>bt) break;}
+            if(v>best.v){best= {v, pv: [m, ...r.pv]}; if(v>a) a=v; if (a>=bt) break;}
         }
         return best;
     }
@@ -347,12 +348,13 @@ function search(s,ms=1000, maxDepth =30){
             let alpha = -MATE -1;
             for(const rm of root){
                 // root move search
-                const r= nm(rm.m.next, d-1, MATE-1, -alpha, 1), v=-r.v;
+                const r= nm(rm.m.next, d-1, -MATE-1, -alpha, 1), v=-r.v;
                 // upper bound
                 scored.push({m: rm.m, v, pv: [rm.m, ...r.pv], exact: v> alpha}); 
                 if(v-300 > alpha) alpha = v-300;
             }
             scored.sort((x,y) => y.v - x.v);
+            root = scored;
             result = {depth: d, nodes, moves: scored};
             if(Math.abs(scored[0].v) > MATE - 100) break;
         }
@@ -374,7 +376,7 @@ function features(s,c){
     const center =[27,28,35,36].reduce((n,sq) => n+attacked(b,sq,c)+ (color(b[sq]) === c), 0);
     const k = kingSq(b,c), kr = k >> 3, kf = k & 7, dir = w ? -1 : 1, P = w ? 'P' : 'p';
     let shield =0;
-    for(let df = -1; df <=1; df++) for (const dr of [dir, 2* dir]) if (on(kr +dr, kf +df) && b[(kr+dr) * 8 +kf +df] ==P) shield++;
+    for(let df = -1; df <=1; df++) for (const dr of [dir, 2* dir]) if (on(kr +dr, kf +df) && b[(kr+dr) * 8 +kf +df] === P) shield++;
     // count the numb of moves abalible to each side 
     const mob = pseudo({...s,turn:c, ep:-1}).length;
     return {mat, dev, center, shield, mob};
@@ -387,7 +389,7 @@ function explain(s, m){
     const at = sq => `${NAME[n.b[sq].toLowerCase()]} on ${sqName(sq)}`;
 
     if(inCheck(n) && !legal(n).length) return ['Checkmate! The game is over.'];
-    if(m.flag === 'castle') out.push('Castles: the king tucks away to saftey and the rook can proceed to the center of the board.');
+    if(m.flag === 'castle') out.push('Castles: the king tucks away to safety and the rook can proceed to the center of the board.');
     if(m.promo) out.push(`Promotes the pawn to a  ${NAME[m.promo.toLowerCase()]}.`);
     if(m.captured){
         // can capture or recapture
@@ -404,16 +406,16 @@ function explain(s, m){
     for(let sq = 0; sq <64; sq++){
     const p= n.b[sq];
     if(color(p) !== them || 'kK'.includes(p) || sq === m.to) continue;
-    if(attacked(n.b, sq, me) && (!attacked(s.b, sq, me) || VAL[p.toLowerCase()] > VAL[t])) threats.push(sq);
+    if(attacked(n.b, sq, me) && !attacked(s.b, sq, me) && (!attacked(n.b, sq, them) || VAL[p.toLowerCase()] > VAL[t])) threats.push(sq);
 }
     if(threats.length >= 2)out.push(`Creates a double attack on the ${at(threats[0])} and the ${at(threats[1])}.`);
     else if (threats.length) out.push(` Threatens the ${at(threats[0])}.`);
 // explain dev when a minor peice leaves the start early
     if(t !== 'k' && attacked (n.b, m.to, them) && !attacked(n.b, m.to, me))
-        out.push(`Careful: the ${NAME[(m.promo || t).toLowerCase()]} on ${sqName(m.to)} is undefedned and can be taken.`);
+        out.push(`Careful: the ${NAME[(m.promo || t).toLowerCase()]} on ${sqName(m.to)} is undefended and can be taken.`);
     // explain when a move sweakens the pawn shield 
     if(post.dev >pre.dev && s.full <= 15) out.push(`Develops the ${NAME[t]} and helps control the center of the board.`);
-    if(post.center >pre.center) out.push(`Increace control of the center of the board (d4,e4,d5,e5).`);
+    if(post.center >pre.center) out.push(`Increases control of the center of the board (d4,e4,d5,e5).`);
     if(post.shield< pre.shield && m.flag !== 'castle' && t !== 'k') out.push(`Weakens the pawn shield in front of the king.`);
     //explain when a rook goes to the open
     if(t=== 'r' && !n.b.some((p,i) => (i&7) === (m.to & 7) && p && p.toLowerCase() === 'p')) out.push(`The rook on ${sqName(m.to)} is now on an open file and can be more active.`);
@@ -442,7 +444,3 @@ function fmtScore(v){
 }
 // function export
 if(typeof module !== 'undefined') module.exports = {START, parseFEN, posKey, legal, make, san, search, explain, evaluate, status, inCheck, grade, fmtScore, sqName, MATE};
-
-
-
-
