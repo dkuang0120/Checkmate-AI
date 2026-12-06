@@ -1,3 +1,19 @@
+// Constants for names, starting position, values, and Knight, Bishop, and Rook positions
+
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const VAL = {p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000};
+const NAME = {p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king'};
+const N = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+const B = [[-1,-1],[-1,1],[1,-1],[1,1]], R = [[-1,0],[1,0],[0,-1],[0,1]], K = [...B, ...R];
+
+const color = p => p ? (p === p.toUpperCase() ? 'w' : 'b') : null;
+const opp = c => c === 'w' ? 'b' : 'w';
+const on = (r,f) => r >= 0 && r < 8 && f >= 0 && f < 8;
+const sqName = sq => 'abcdefgh'[sq & 7] + (8 - (sq >> 3));
+const kingSq = (b,c) => B.indexOf(c === 'w' ? 'K' : 'k');
+
+
+
 //PST 
 //makes the AI smarter by evaluating the position of the pieces on the board
 const PST = {
